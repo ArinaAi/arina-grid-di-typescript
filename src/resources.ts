@@ -1,6 +1,6 @@
 // File generated from our OpenAPI spec by Scalar. See README.md for details.
 
-export { Extraction, Parse, Account, Extractors } from './resources/index';
+export { Extraction, Parse, Account, Extractors, Repositories } from './resources/index';
 export type {
   ExtractRun,
   RunBatch,
@@ -41,4 +41,23 @@ export type {
   ExtractorUpdateParams,
   ExtractorDeleteParams,
   ExtractorDeleteResponse,
+  Repository,
+  RepositoryList,
+  Answer,
+  AnswerEvent,
+  DocumentCounts,
+  AnswerSource,
+  AnswerCoverage,
+  AnswerStepEvent,
+  AnswerSourcesEvent,
+  AnswerDeltaEvent,
+  AnswerDoneEvent,
+  AnswerErrorEvent,
+  RepositoryCreateParams,
+  RepositoryListParams,
+  RepositoryRetrieveParams,
+  RepositoryUpdateParams,
+  RepositoryDeleteParams,
+  RepositoryAskParams,
+  RepositoryAskStreamParams,
 } from './resources/index';

@@ -10,7 +10,8 @@ ARINA_GRID_* family (the generator derives them from the API title and the secur
 offers no setting for them); and the empty default base URL the generator emits when no
 environment is configured is replaced by an error (a client must never fall back to a host we do
 not own); and multipart file arrays are sent as repeated bare field names (``files``), which is
-what the API reads, instead of the generator's default ``files[]``. See CONTRIBUTING.md.
+what the API reads, instead of the generator's default ``files[]``; and a question to a repository
+waits up to ten minutes for its answer instead of one. See CONTRIBUTING.md.
 """
 
 from __future__ import annotations
@@ -33,8 +34,9 @@ GENERATED = [
     "api.md",
     "SKILL.md",
     ".claude",
-    "scalar-sdk.manifest.json",
-    "tests/smoke-test.ts",
+    ".manifest.json",
+    "tests/smoke-support.ts",
+    "tests/api-resources",
     "biome.json",
     "tsconfig.json",
     "tsconfig.cjs.json",
@@ -66,7 +68,14 @@ ENV_RENAMES = {
     "ARINA_LOG": "ARINA_GRID_LOG",
     "ARINA_CUSTOM_HEADERS": "ARINA_GRID_CUSTOM_HEADERS",
 }
-ENV_RENAME_FILES = ["src/**/*.ts", "api.md", "SKILL.md", ".claude/**/*.md", "tests/smoke-test.ts"]
+ENV_RENAME_FILES = [
+    "src/**/*.ts",
+    "api.md",
+    "SKILL.md",
+    ".claude/**/*.md",
+    "tests/smoke-support.ts",
+    "tests/api-resources/**/*.ts",
+]
 
 PLACEHOLDER_BASE_URL = re.compile(
     r"(?P<indent>[ \t]+)const defaultBaseURL = '';\n"
@@ -262,6 +271,34 @@ def patch_multipart_arrays() -> str:
     return "multipart file arrays sent as repeated bare parts (uploads.ts)"
 
 
+ASK_RETRIES_LINE = "      maxRetries: (this._client as any)._options.maxRetries ?? 0,\n"
+ASK_TIMEOUT_LINE = "      timeout: (this._client as any)._options.timeout ?? 600_000,\n"
+
+
+def patch_ask_timeout() -> str:
+    """Let a question wait up to ten minutes: an answer from the agent can take several.
+
+    The API document has no way to say so, and the client's default is one minute. A timeout
+    given to the client or to the call still wins. The two ask methods are the ones that are
+    not sent again by default, which is how they are found here.
+    """
+    path = SRC / "resources" / "repositories" / "repositories.ts"
+    text = path.read_text(encoding="utf-8")
+    count = text.count(ASK_RETRIES_LINE)
+    if count != 2:
+        fail(f"repositories.ts: expected ask and askStream, found {count}")
+    path.write_text(text.replace(ASK_RETRIES_LINE, ASK_RETRIES_LINE + ASK_TIMEOUT_LINE), encoding="utf-8")
+    return "ask and askStream wait up to 600 s"
+
+
+def keep_type_names() -> str:
+    """Keep the name 0.3.0 published for the reply of a permanent delete; the generator changed it."""
+    path = SRC / "resources" / "extractors" / "extractors.ts"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("UnionMember1", "ExtractorDeleteResponseItem"), encoding="utf-8")
+    return f"ExtractorDeleteResponseItem ({text.count('UnionMember1')})"
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__)
@@ -280,6 +317,8 @@ def main(argv: list[str]) -> int:
     renamed = rename_env_vars()
     patched = patch_placeholder_base_url()
     arrays = patch_multipart_arrays()
+    ask = patch_ask_timeout()
+    names = keep_type_names()
 
     print("\nimport complete")
     print(f"  replaced (generated): {', '.join(replaced)}")
@@ -292,6 +331,8 @@ def main(argv: list[str]) -> int:
     print(f"  env vars: {renamed}")
     print(f"  base url: {patched}")
     print(f"  arrays:   {arrays}")
+    print(f"  ask:      {ask}")
+    print(f"  names:    {names}")
     print("\nnext: npm test, then commit as feat:/fix: describing the API change.")
     return 0
 

@@ -27,6 +27,23 @@ Complete reference of every operation, grouped by resource. See [the README](./R
   - [`Extractors Versions`](#extractors-versions)
     - [List extractor versions](#list-extractor-versions)
     - [Get an extractor version](#get-an-extractor-version)
+- [`Repositories`](#repositories)
+  - [Create a repository](#create-a-repository)
+  - [List repositories](#list-repositories)
+  - [Get a repository](#get-a-repository)
+  - [Update a repository](#update-a-repository)
+  - [Delete a repository](#delete-a-repository)
+  - [Ask a question](#ask-a-question)
+  - [Ask a question, as events](#ask-a-question-as-events)
+  - [`Repositories Documents`](#repositories-documents)
+    - [Add documents](#add-documents)
+    - [List documents](#list-documents)
+    - [Delete a document](#delete-a-document)
+    - [Download a document](#download-a-document)
+  - [`Repositories Conversations`](#repositories-conversations)
+    - [List conversations](#list-conversations)
+    - [Get a conversation](#get-a-conversation)
+    - [Delete a conversation](#delete-a-conversation)
 
 ## Setup
 
@@ -325,5 +342,266 @@ One config snapshot by number.
 ```ts
 const extractorVersion = await client.extractors.versions.retrieve(1, {
   extractor_id: 'extractorId',
+});
+```
+
+## `Repositories`
+
+A repository is a named set of documents you keep, add to and ask questions over. Every answer comes with its sources: the passages it was written from, with their document and pages.
+
+Add PDF files, of many pages if need be. Poll the documents until none is `PROCESSING`, then ask. By default the question is searched for and answered from the passages found. With `agent: true` the repository's agent answers it: it searches as often as it needs, opens documents and quotes them. Each answer is kept in a conversation.
+
+**Ask your documents**, in the introduction, shows the whole flow.
+
+### Create a repository
+
+Create an empty repository. Two can have the same name; the `id` tells them apart. An organisation holds up to 100.
+
+Needs the `documents:write` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryCreateParams`](./src/resources/repositories/repositories.ts) |
+| Response | [`Repository`](./src/resources/repositories/repositories.ts) |
+
+```ts
+const repository = await client.repositories.create({
+  name: 'Supplier contracts',
+  description: 'Signed agreements and their amendments',
+});
+```
+
+### List repositories
+
+Every repository of your organisation, newest first, each with its document counts. The list comes whole, without pages.
+
+Needs the `documents:read` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryListParams`](./src/resources/repositories/repositories.ts) |
+| Response | [`RepositoryList`](./src/resources/repositories/repositories.ts) |
+
+```ts
+const repositories = await client.repositories.list();
+```
+
+### Get a repository
+
+One repository. `documentCounts` says how many of its documents are still being processed, so one call can tell you when all of them are ready.
+
+Needs the `documents:read` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryRetrieveParams`](./src/resources/repositories/repositories.ts) |
+| Response | [`Repository`](./src/resources/repositories/repositories.ts) |
+
+```ts
+const repository = await client.repositories.retrieve('repositoryId');
+```
+
+### Update a repository
+
+Change its name, its description or both. A field you leave out stays as it is; `description: null` removes the description.
+
+Needs the `documents:write` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryUpdateParams`](./src/resources/repositories/repositories.ts) |
+| Response | [`Repository`](./src/resources/repositories/repositories.ts) |
+
+```ts
+const repository = await client.repositories.update('repositoryId', {
+  name: 'Supplier contracts 2026',
+});
+```
+
+### Delete a repository
+
+Delete a repository with its documents and its conversations, for good. After a `502` or `503`, send the request again: it deletes what is left.
+
+Needs the `documents:delete` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryDeleteParams`](./src/resources/repositories/repositories.ts) |
+
+```ts
+await client.repositories.delete('repositoryId');
+```
+
+### Ask a question
+
+Answer a question from the repository's `PROCESSED` documents, or from the ones in `documentIds`, up to 20. The answer is one JSON object.
+
+A JSON answer sends nothing until it is whole. Most take seconds; one from the agent can take minutes, so give your client a timeout of 600 seconds. When the documents do not answer the question, the answer says so.
+
+**Ask your documents**, in the introduction, explains the agent, the events and follow-up questions.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryAskParams`](./src/resources/repositories/repositories.ts) |
+| Response | [`Answer`](./src/resources/repositories/repositories.ts) |
+
+```ts
+const answer = await client.repositories.ask('repositoryId', {
+  question: 'What notice period applies to termination?',
+});
+```
+
+### Ask a question, as events
+
+The same question and answer, sent as it is written: `step` events while the agent works, then `sources`, the text in `delta` pieces, and `done`. An `error` event means the answer broke off.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`RepositoryAskStreamParams`](./src/resources/repositories/repositories.ts) |
+
+```ts
+const stream = await client.repositories.askStream('repositoryId', {
+  question: 'What notice period applies to termination?',
+});
+
+for await (const answerEvent of stream) {
+  console.log(answerEvent);
+}
+```
+
+### `Repositories Documents`
+
+A repository is a named set of documents you keep, add to and ask questions over. Every answer comes with its sources: the passages it was written from, with their document and pages.
+
+Add PDF files, of many pages if need be. Poll the documents until none is `PROCESSING`, then ask. By default the question is searched for and answered from the passages found. With `agent: true` the repository's agent answers it: it searches as often as it needs, opens documents and quotes them. Each answer is kept in a conversation.
+
+**Ask your documents**, in the introduction, shows the whole flow.
+
+#### Add documents
+
+Add files to a repository; they are processed in the background. The request is checked whole: one file of the wrong type or size, or with a name the repository already holds, refuses all of it and is named. The response lists the documents you added, not the ones already there. Poll `GET /repositories/{id}/documents` until none is `PROCESSING`.
+
+A repository holds up to 500 documents, each under its own name.
+
+Needs the `documents:write` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`DocumentAddParams`](./src/resources/repositories/documents.ts) |
+| Response | [`RepositoryDocumentList`](./src/resources/repositories/documents.ts) |
+
+```ts
+const repositoryDocuments = await client.repositories.documents.add('repositoryId', {
+  files: [new File(['file'], 'file')],
+});
+```
+
+#### List documents
+
+Every document of the repository with its state, in the order they were added. Poll it after adding some: a `PROCESSED` document can be asked about, a `FAILED` one says why in `failureMessage`. The list comes whole, without pages.
+
+Needs the `documents:read` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`DocumentListParams`](./src/resources/repositories/documents.ts) |
+| Response | [`RepositoryDocumentList`](./src/resources/repositories/documents.ts) |
+
+```ts
+const repositoryDocuments = await client.repositories.documents.list('repositoryId');
+```
+
+#### Delete a document
+
+Delete a document, its original and everything read from it, for good. Answers already kept in a conversation stay; their sources from it are marked `documentRemoved`. After a `502`, send the request again.
+
+Needs the `documents:delete` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`DocumentDeleteParams`](./src/resources/repositories/documents.ts) |
+
+```ts
+await client.repositories.documents.delete('documentId', {
+  repository_id: 'repositoryId',
+});
+```
+
+#### Download a document
+
+The original file, byte for byte as you added it. Use it to show a source: open the PDF at the page the source names.
+
+Needs the `documents:read` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`DocumentDownloadParams`](./src/resources/repositories/documents.ts) |
+
+```ts
+const response = await client.repositories.documents.download('documentId', {
+  repository_id: 'repositoryId',
+});
+```
+
+### `Repositories Conversations`
+
+A repository is a named set of documents you keep, add to and ask questions over. Every answer comes with its sources: the passages it was written from, with their document and pages.
+
+Add PDF files, of many pages if need be. Poll the documents until none is `PROCESSING`, then ask. By default the question is searched for and answered from the passages found. With `agent: true` the repository's agent answers it: it searches as often as it needs, opens documents and quotes them. Each answer is kept in a conversation.
+
+**Ask your documents**, in the introduction, shows the whole flow.
+
+#### List conversations
+
+Your conversations in a repository, the most recently used first. They belong to the API key that asked: another key does not see them.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`ConversationListParams`](./src/resources/repositories/conversations.ts) |
+| Response | [`ConversationList`](./src/resources/repositories/conversations.ts) |
+
+```ts
+const conversations = await client.repositories.conversations.list('repositoryId', {
+  limit: 20,
+});
+```
+
+#### Get a conversation
+
+The questions and answers of a conversation, each answer with its sources. The first page holds the latest ones, and `nextBefore` leads to the page before it; within a page the oldest comes first. An answer from the agent is kept as its text, without `output`.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`ConversationRetrieveParams`](./src/resources/repositories/conversations.ts) |
+| Response | [`ConversationTurns`](./src/resources/repositories/conversations.ts) |
+
+```ts
+const conversationTurns = await client.repositories.conversations.retrieve('conversationId', {
+  repository_id: 'repositoryId',
+  limit: 50,
+});
+```
+
+#### Delete a conversation
+
+Delete a conversation with its questions and answers, for good. The documents stay.
+
+Needs the `ask` scope.
+
+| Direction | Type |
+| --- | --- |
+| Request | [`ConversationDeleteParams`](./src/resources/repositories/conversations.ts) |
+
+```ts
+await client.repositories.conversations.delete('conversationId', {
+  repository_id: 'repositoryId',
 });
 ```

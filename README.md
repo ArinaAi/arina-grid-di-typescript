@@ -13,6 +13,7 @@ The full API of this library can be found in [api.md](./api.md).
 - [Usage](#usage)
 - [Waiting for a run](#waiting-for-a-run)
 - [Many documents at once](#many-documents-at-once)
+- [Ask your documents](#ask-your-documents)
 - [API Reference](./api.md)
 - [Errors](#errors)
 - [Client Options](#client-options)
@@ -52,6 +53,10 @@ A key carries **scopes**, one per group of operations:
 | `parse` | `client.parse.*` |
 | `extractors:read` | `client.extractors.list` / `retrieve` and `client.extractors.versions.*` |
 | `extractors:write` | `client.extractors.create` / `update` / `delete` |
+| `documents:read` | `client.repositories.list` / `retrieve` and `client.repositories.documents.list` / `download` |
+| `documents:write` | `client.repositories.create` / `update` and `client.repositories.documents.add` |
+| `documents:delete` | `client.repositories.delete` and `client.repositories.documents.delete` |
+| `ask` | `client.repositories.ask` / `askStream` and `client.repositories.conversations.*` |
 
 `client.account.whoAmI()` needs no scope.
 
@@ -194,6 +199,65 @@ for extraction). Each member run also reports its `batchId`.
 
 <br />
 
+## Ask your documents
+
+A repository is a named set of PDF documents you keep and ask questions over. Every answer comes
+with its sources: the passages it was written from, with their document and pages.
+
+```ts
+import { createReadStream } from 'node:fs';
+import { toFile } from '@arina-ai/arina-grid-di';
+
+const repository = await client.repositories.create({ name: 'Supplier contracts' });
+await client.repositories.documents.add(repository.id, {
+  files: [
+    await toFile(createReadStream('master_agreement.pdf'), 'master_agreement.pdf'),
+    await toFile(createReadStream('amendment_2.pdf'), 'amendment_2.pdf'),
+  ],
+});
+
+// Documents are processed in the background; wait until none is PROCESSING.
+while ((await client.repositories.retrieve(repository.id)).documentCounts.processing > 0) {
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+}
+
+const answer = await client.repositories.ask(repository.id, {
+  question: 'What notice period applies to termination?',
+});
+console.log(answer.answer);
+for (const source of answer.sources) console.log(source.documentName, source.pages, source.passage);
+```
+
+With `agent: true` the repository's agent works the question: it searches as often as it needs,
+opens documents and quotes them, and `answer.output` holds its answer as an object. It also reads
+the earlier turns of a conversation, so follow-up questions work:
+
+```ts
+const followUp = await client.repositories.ask(repository.id, {
+  question: 'And for the other supplier?',
+  agent: true,
+  conversationId: answer.conversationId,
+});
+```
+
+`askStream` gives the same answer as it is written, one typed event at a time:
+
+```ts
+const events = await client.repositories.askStream(repository.id, { question: 'Which contracts end in 2027?' });
+for await (const event of events) {
+  if (event.type === 'delta') process.stdout.write(event.text);
+  if (event.type === 'error') console.error(event.code, event.message); // it broke off: not a whole answer
+}
+```
+
+An answer from the agent can take minutes. Both calls wait up to ten minutes, and are not sent
+again after a failure, because each try is worked and counted; a `timeout` or `maxRetries` you set
+yourself wins. Node's own `fetch` gives up after five minutes without a reply, so use `askStream`
+for the longest questions. A repository or document that is not ready is a `ConflictError` (409)
+whose `err.error.detail.code` says why.
+
+<br />
+
 ## Errors
 
 Non-success responses throw generated API errors, all subclasses of `APIError`. Each carries
@@ -245,7 +309,7 @@ const client = new ArinaDocumentIntelligenceAPI({
 | --- | --- | --- | --- |
 | `apiKey` | `string \| AuthTokenProvider` | `process.env["ARINA_GRID_API_KEY"]` | Credential for the ApiKey scheme, sent as `X-API-Key`. |
 | `baseURL` | `string` | `process.env["ARINA_GRID_BASE_URL"]` | Where the service is. Required: there is no default host. |
-| `timeout` | `number` | `60000` | Maximum time in milliseconds to wait for a response before aborting a request. |
+| `timeout` | `number` | `60000` | Maximum time in milliseconds to wait for a response before aborting a request; questions to a repository wait `600000`. |
 | `maxRetries` | `number` | `2` | Number of retries for temporary failures. |
 | `defaultHeaders` | `HeadersInit` | - | Headers sent with every request. |
 | `defaultQuery` | `Record<string, string \| undefined>` | - | Query parameters sent with every request. |
