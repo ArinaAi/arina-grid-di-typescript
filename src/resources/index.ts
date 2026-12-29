@@ -46,3 +46,25 @@ export type {
   ExtractorDeleteParams,
   ExtractorDeleteResponse,
 } from './extractors/extractors';
+export { Repositories } from './repositories/repositories';
+export type {
+  Repository,
+  RepositoryList,
+  Answer,
+  AnswerEvent,
+  DocumentCounts,
+  AnswerSource,
+  AnswerCoverage,
+  AnswerStepEvent,
+  AnswerSourcesEvent,
+  AnswerDeltaEvent,
+  AnswerDoneEvent,
+  AnswerErrorEvent,
+  RepositoryCreateParams,
+  RepositoryListParams,
+  RepositoryRetrieveParams,
+  RepositoryUpdateParams,
+  RepositoryDeleteParams,
+  RepositoryAskParams,
+  RepositoryAskStreamParams,
+} from './repositories/repositories';

@@ -47,6 +47,20 @@ console.log(extractRun);
 
 Method names, parameter shapes, and response types are generated from the API description — do not guess them. Look up the exact call signature in [api.md](../../../api.md) before writing a call.
 
+## Streaming
+
+Streaming endpoints return an iterator that yields results as the server emits them.
+
+```ts
+const stream = await client.repositories.askStream('repositoryId', {
+  question: 'What notice period applies to termination?',
+});
+
+for await (const answerEvent of stream) {
+  console.log(answerEvent);
+}
+```
+
 ## Error handling
 
 Non-success responses throw generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
@@ -71,8 +85,9 @@ try {
 ## Requirements
 
 - Node.js 20+, a modern browser, or any runtime with `fetch` support
+- TypeScript 5.8+ for type checking, with `moduleResolution` set to `node16` or `nodenext` (from CommonJS or ES modules) or `bundler`
 
 ## Reference files
 
-- [README.md](../../../README.md) — full feature tour: client options, request options, retries and timeouts, logging.
+- [README.md](../../../README.md) — full feature tour: client options, request options, retries and timeouts, file uploads, raw responses, undocumented requests, logging.
 - [api.md](../../../api.md) — complete catalogue of every operation with request and response types.
