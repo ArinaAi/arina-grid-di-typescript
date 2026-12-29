@@ -22,9 +22,14 @@ export const MAX_BATCH_BYTES = 90 * 1024 * 1024;
 export const DOCUMENT_TYPES: ReadonlySet<string> = new Set(['.pdf', '.png', '.jpg', '.jpeg']);
 
 // A hundred documents take minutes, not seconds: poll less often and wait longer than for a run.
-const DEFAULT_TIMEOUT_MS = 1_800_000;
-const DEFAULT_INTERVAL_MS = 2_000;
-const DEFAULT_MAX_INTERVAL_MS = 10_000;
+export function withBatchTiming(options: PollOptions): PollOptions {
+  return {
+    ...options,
+    timeoutMs: options.timeoutMs ?? 1_800_000,
+    intervalMs: options.intervalMs ?? 2_000,
+    maxIntervalMs: options.maxIntervalMs ?? 10_000,
+  };
+}
 
 /** A `File` (or anything the client can upload that knows its name and size). */
 export type BatchDocument = Uploadable & { readonly name: string; readonly size: number };
@@ -64,12 +69,7 @@ function waitForBatch(fetchBatch: () => Promise<RunBatch>, options: BatchWaitOpt
   };
   return poll(
     fetchBatch,
-    {
-      ...timing,
-      timeoutMs: timing.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      intervalMs: timing.intervalMs ?? DEFAULT_INTERVAL_MS,
-      maxIntervalMs: timing.maxIntervalMs ?? DEFAULT_MAX_INTERVAL_MS,
-    },
+    withBatchTiming(timing),
     check,
     (batch, timeoutMs) => new BatchTimeoutError(batch, timeoutMs),
   );
@@ -103,11 +103,11 @@ function suffixOf(name: string): string {
 const MB = 1024 * 1024;
 
 /** The document's size, once it is known to be one the API takes. */
-function check(document: BatchDocument): number {
+function check(document: BatchDocument, types: ReadonlySet<string>): number {
   const suffix = suffixOf(document.name);
-  if (!DOCUMENT_TYPES.has(suffix)) {
+  if (!types.has(suffix)) {
     throw new TypeError(
-      `${document.name}: unsupported type '${suffix || '(no suffix)'}'; the API takes ${[...DOCUMENT_TYPES].join(', ')}`,
+      `${document.name}: unsupported type '${suffix || '(no suffix)'}'; the API takes ${[...types].join(', ')}`,
     );
   }
   if (document.size > MAX_FILE_BYTES) {
@@ -125,11 +125,19 @@ function check(document: BatchDocument): number {
  * upload: the error names it (`TypeError` for the type, `RangeError` for the size).
  */
 export function planBatches<T extends BatchDocument>(documents: Iterable<T>): T[][] {
+  return planRequests(documents, DOCUMENT_TYPES);
+}
+
+/** {@link planBatches} for documents of these `types`. Repositories have the same limits. */
+export function planRequests<T extends BatchDocument>(
+  documents: Iterable<T>,
+  types: ReadonlySet<string>,
+): T[][] {
   const groups: T[][] = [];
   let current: T[] = [];
   let currentBytes = 0;
   for (const document of documents) {
-    const size = check(document);
+    const size = check(document, types);
     if (current.length > 0 && (current.length === MAX_BATCH_FILES || currentBytes + size > MAX_BATCH_BYTES)) {
       groups.push(current);
       current = [];

@@ -206,19 +206,20 @@ with its sources: the passages it was written from, with their document and page
 
 ```ts
 import { createReadStream } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { toFile } from '@arina-ai/arina-grid-di';
+import { addDocuments, waitForDocuments } from '@arina-ai/arina-grid-di/lib';
+
+// Any File objects. In Node, `toFile` turns a stream or buffer into one: here, every PDF in a folder.
+const names = (await readdir('contracts')).filter((n) => n.endsWith('.pdf'));
+const files = await Promise.all(names.map((n) => toFile(createReadStream(`contracts/${n}`), n)));
 
 const repository = await client.repositories.create({ name: 'Supplier contracts' });
-await client.repositories.documents.add(repository.id, {
-  files: [
-    await toFile(createReadStream('master_agreement.pdf'), 'master_agreement.pdf'),
-    await toFile(createReadStream('amendment_2.pdf'), 'amendment_2.pdf'),
-  ],
-});
+await addDocuments(client, repository.id, files);
 
-// Documents are processed in the background; wait until none is PROCESSING.
-while ((await client.repositories.retrieve(repository.id)).documentCounts.processing > 0) {
-  await new Promise((resolve) => setTimeout(resolve, 5000));
+// Documents are processed in the background.
+for (const document of await waitForDocuments(client, repository.id, { timeoutMs: 1_800_000 })) {
+  if (document.status === 'FAILED') console.log(document.name, document.failureMessage);
 }
 
 const answer = await client.repositories.ask(repository.id, {
@@ -227,6 +228,13 @@ const answer = await client.repositories.ask(repository.id, {
 console.log(answer.answer);
 for (const source of answer.sources) console.log(source.documentName, source.pages, source.passage);
 ```
+
+`addDocuments` checks the files before anything is sent (PDF only, 15 MB each, one document of each
+name) and splits them into as many requests as needed. Each request is taken or refused whole, so
+after an error the files of earlier requests are in the repository. `waitForDocuments` returns every
+document once each is `PROCESSED` or `FAILED`, and throws `DocumentsTimeoutError` if that takes
+longer than `timeoutMs`; pass `onPoll` to follow the progress. To send one request yourself, call
+`client.repositories.documents.add(repository.id, { files })`.
 
 With `agent: true` the repository's agent works the question: it searches as often as it needs,
 opens documents and quotes them, and `answer.output` holds its answer as an object. It also reads

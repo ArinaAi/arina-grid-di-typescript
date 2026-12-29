@@ -24,3 +24,9 @@ export {
   waitForExtractRun,
   waitForParseRun,
 } from './polling';
+export {
+  addDocuments,
+  DocumentsTimeoutError,
+  type DocumentsWaitOptions,
+  waitForDocuments,
+} from './repositories';
