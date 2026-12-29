@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/ArinaAi/arina-grid-di-typescript/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* add repositories, to keep documents and ask questions over them ([#14](https://github.com/ArinaAi/arina-grid-di-typescript/issues/14)) ([5ee37f8](https://github.com/ArinaAi/arina-grid-di-typescript/commit/5ee37f8a098edaf41ed8f6bf39a5293b7ba257ee))
+
 ## [0.3.0](https://github.com/ArinaAi/arina-grid-di-typescript/compare/v0.2.0...v0.3.0) (2026-11-16)
 
 
